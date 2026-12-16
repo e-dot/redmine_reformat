@@ -1,13 +1,7 @@
-gem 'net-http-persistent'
-gem 'webrick', '~> 1.6'
-
-# commonmarker with patch for fixing sourcepos values
-# see https://github.com/commonmark/cmark/pull/298
-# strikethrough sourcepos is not adressed though
-gem 'commonmarker_fixed_sourcepos',
-     git: 'https://github.com/orchitech/commonmarker',
-     branch: 'fix-sourcepos'
-
-group :test do
-  gem 'webmock'
-end
+# CLAUDE CORRECTION 20261216-3 : version adaptée à Redmine 7 (Replay), qui ne garde que la conversion
+# depuis Textile. webrick (déclaré aussi par Redmine, sans contrainte de version : Bundler refusait les
+# deux déclarations), net-http-persistent, webmock et la gem commonmarker modifiée, tirée de GitHub,
+# ne servaient qu'au service HTTP (rake reformat:microservice), au convertisseur Ws et aux
+# convertisseurs Markdown -> CommonMark.
+# htmlentities, utilisé par le convertisseur TextileToMarkdown, n'est plus fourni par Redmine 7.
+gem 'htmlentities'

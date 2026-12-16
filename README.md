@@ -1,5 +1,24 @@
 # Redmine Reformat - A Swiss-Army Knife for Converting Redmine Rich Text Data
 
+## Version 0.8.4, adaptée à Redmine 7 (Replay)
+
+Version tirée de la 0.8.3 d'orchitech, réduite à la conversion depuis Textile, pour Redmine 7.0
+(Rails 8, Ruby 3.3) :
+
+- `Gemfile` : seule la gem `htmlentities` (rubygems.org), qu'utilise le convertisseur
+  `TextileToMarkdown` et que Redmine 7 ne fournit plus. `webrick` (déjà déclaré par Redmine : Bundler
+  refusait les deux déclarations), `net-http-persistent`, `webmock` et la gem commonmarker modifiée,
+  tirée de GitHub, sont retirées.
+- `init.rb` : les fichiers qui en dépendaient sont exclus du chargement de Rails, qui charge en
+  production tout le code des plugins au démarrage. Ne sont donc pas disponibles : le service HTTP
+  (`rake reformat:microservice`), le convertisseur `Ws` et les convertisseurs Markdown -> CommonMark
+  (`MarkdownToCommonmark`, `CommonmarkListFormatter`).
+- Conversion : `rake reformat:convert to_formatting=common_mark`, avec `dryrun=1` pour un essai à
+  blanc et `workers=N` pour travailler en parallèle. Pandoc (paquet Debian) est nécessaire.
+
+Contrôle après installation, avant tout redémarrage de Redmine :
+`bundle exec rails zeitwerk:check` (RAILS_ENV=production).
+
 [![Build Status](https://app.travis-ci.com/orchitech/redmine_reformat.svg?branch=master)](https://app.travis-ci.com/orchitech/redmine_reformat)
 
 Redmine Reformat is a [Redmine](http://www.redmine.org/) plugin providing

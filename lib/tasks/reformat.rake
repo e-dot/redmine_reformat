@@ -15,6 +15,8 @@ namespace :reformat do
 
   desc "Runs simple converter HTTP server"
   task microservice: :environment do
+    # CLAUDE CORRECTION 20261216-5 : service HTTP retiré de la version adaptée à Redmine 7 (voir init.rb)
+    abort "reformat:microservice n'est pas disponible dans cette version adaptée à Redmine 7 (webrick retiré du Gemfile)"
     setup_logger
     opts = common_opts(ENV).merge({
       port: (ENV['port'] || 3030).to_i,
