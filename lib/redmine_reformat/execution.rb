@@ -110,17 +110,14 @@ module RedmineReformat
       exit 1
     end
 
+    # CLAUDE CORRECTION 20261216-13 : sans la chaîne Markdown -> CommonMark (MarkdownToCommonmark),
+    # exclue de la version adaptée à Redmine 7 (voir init.rb). ConfiguredConverters crée toutes les
+    # chaînes de cette liste dès le départ : la classe absente arrêtait toute conversion (NameError).
     DEFAULT_CONVERTER_CONFIG = [
       {
         from_formatting: 'textile',
         to_formatting: ['markdown', 'common_mark'],
         converters: 'TextileToMarkdown',
-      }, {
-        from_formatting: 'markdown',
-        to_formatting: 'common_mark',
-        converters: ['MarkdownToCommonmark'],
-        force_crlf: false,
-        match_trailing_nl: false,
       }, {
         to_formatting: 'html',
         converters: ['RedmineFormatter'],

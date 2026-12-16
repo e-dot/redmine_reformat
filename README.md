@@ -1,9 +1,11 @@
 # Redmine Reformat - A Swiss-Army Knife for Converting Redmine Rich Text Data
 
-## Version 0.8.4, adaptée à Redmine 7 (Replay)
+## Version 0.8.5, adaptée à Redmine 7 (Replay)
 
 Version tirée de la 0.8.3 d'orchitech, réduite à la conversion depuis Textile, pour Redmine 7.0
-(Rails 8, Ruby 3.3) :
+(Rails 8, Ruby 3.3). 0.8.5 : la liste des chaînes de conversion par défaut
+(`Execution::DEFAULT_CONVERTER_CONFIG`) ne contient plus la chaîne Markdown -> CommonMark, dont la
+classe n'est plus chargée (toute conversion s'arrêtait sur un NameError).
 
 - `Gemfile` : seule la gem `htmlentities` (rubygems.org), qu'utilise le convertisseur
   `TextileToMarkdown` et que Redmine 7 ne fournit plus. `webrick` (déjà déclaré par Redmine : Bundler
