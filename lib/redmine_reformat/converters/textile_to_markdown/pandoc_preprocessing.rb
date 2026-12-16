@@ -78,6 +78,41 @@ module RedmineReformat
           # text.gsub!(/"$/, '" ')
         end
 
+        # CLAUDE CORRECTION 20261216-15 : références numériques Windows-1252 (&#128; à &#159;, fréquentes
+        # dans les courriels : &#128; pour €). Le navigateur les affiche en Windows-1252 (règle HTML5),
+        # mais pandoc et CommonMark en font des caractères de contrôle invisibles : remplacées par la
+        # référence du caractère Unicode voulu. Aussi pour les références codées deux fois (&amp;#128;),
+        # que Textile affichait telles quelles.
+        def map_cp1252_char_refs(text)
+          text.gsub!(/&(?:amp;)?#(?:(1[2-5][0-9])|[xX]([89][0-9a-fA-F]));/) do |m|
+            code = $1 ? $1.to_i : $2.hex
+            next m unless (128..159).cover?(code)
+            begin
+              "&##{code.chr.force_encoding('Windows-1252').encode('UTF-8').ord};"
+            rescue EncodingError
+              m # code non défini en Windows-1252 : inchangé
+            end
+          end
+        end
+
+        # CLAUDE CORRECTION 20261216-16 : suites isolées d'au moins 3 soulignés (lignes de séparation
+        # des courriels Outlook, champs à remplir) gardées telles quelles, au lieu d'être prises pour
+        # de l'italique (le Markdown produit contenait des ** parasites)
+        def protect_underscore_runs(text)
+          text.gsub!(/(?<!\S)_{3,}(?!\S)/) do |m|
+            @ph.ph_for_each(m, :both, :qtag)
+          end
+        end
+
+        # CLAUDE CORRECTION 20261216-17 : pandoc 3.1.4 et suivants lisent une ligne qui commence par
+        # [nom]suite, en début de texte ou de paragraphe, comme une définition de lien Textile (« link
+        # alias ») et la suppriment : objets de courriel « [URGENT] ... », paragraphes commençant par un
+        # lien sans espace dans son texte. Un marqueur vide en début de ligne l'empêche ; il disparaît
+        # après la conversion (restore_context_free_placeholders).
+        def protect_line_start_brackets(text)
+          text.gsub!(/^\[/) { "#{@ph.ph_for(nil, :none)}[" }
+        end
+
         # Rip redmine macros, so they don't get corrupted
         def rip_macros textile
           textile.gsub!(/^!?\{\{(.+?)\}\}/m) do |m|
@@ -997,6 +1032,48 @@ module RedmineReformat
 
         def remove_init_breakers(text)
           @ph.remove_breakers text, :init
+        end
+
+        # Applique le bloc aux parties du Markdown situées hors des blocs de code en ligne (`...`)
+        MD_CODE_SPAN_RE = /(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)/m
+        def md_outside_code_spans(text)
+          result = String.new
+          pos = 0
+          text.scan(MD_CODE_SPAN_RE) do
+            m = Regexp.last_match
+            result << yield(text[pos...m.begin(0)]) << m[0]
+            pos = m.end(0)
+          end
+          result << yield(text[pos..])
+          text.replace(result)
+        end
+
+        # CLAUDE CORRECTION 20261216-18 : adresses dont le nom d'hôte n'a pas de point
+        # (http://lutecia/..., http://localhost/...) : Textile en faisait des liens, pas CommonMark (ses
+        # liens automatiques exigent un nom de domaine avec un point) ; mises entre < > (lien automatique)
+        MD_DOTLESS_URL_RE = %r{(?<![<\[\w/"'=:\\]|\]\()(https?://[A-Za-z0-9-]+(?::\d+)?(?![\w.:@%-])(?:[/?#][^\s<>]*)?)}
+        def md_link_dotless_urls(text)
+          md_outside_code_spans(text) do |part|
+            part.gsub(MD_DOTLESS_URL_RE) do
+              url = $1
+              trail = url[/(?:\\?[.,;:!?*_~'"\]])+\z/] || ''
+              url = url[0, url.length - trail.length]
+              while url.end_with?(')') && url.count('(') < url.count(')')
+                url = url[0..-2]
+                trail = ")#{trail}"
+              end
+              "<#{url.gsub(/\\([[:punct:]])/, '\1')}>#{trail}"
+            end
+          end
+        end
+
+        # CLAUDE CORRECTION 20261216-19 : pas d'échappement par \ dans les liens automatiques <...> :
+        # CommonMark les y garde tels quels (« &\_\_print_form » donnait une adresse fausse)
+        MD_AUTOLINK_RE = /<((?:[A-Za-z][A-Za-z0-9.+-]{1,31}:|[^<>\s@]+@)[^<>\s]*)>/
+        def md_unescape_autolinks(text)
+          md_outside_code_spans(text) do |part|
+            part.gsub(MD_AUTOLINK_RE) { "<#{$1.gsub(/\\([[:punct:]])/, '\1')}>" }
+          end
         end
 
         def md_reformat_tables(text)

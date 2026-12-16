@@ -1,11 +1,27 @@
 # Redmine Reformat - A Swiss-Army Knife for Converting Redmine Rich Text Data
 
-## Version 0.8.5, adaptée à Redmine 7 (Replay)
+## Version 0.8.6, adaptée à Redmine 7 (Replay)
 
 Version tirée de la 0.8.3 d'orchitech, réduite à la conversion depuis Textile, pour Redmine 7.0
-(Rails 8, Ruby 3.3). 0.8.5 : la liste des chaînes de conversion par défaut
-(`Execution::DEFAULT_CONVERTER_CONFIG`) ne contient plus la chaîne Markdown -> CommonMark, dont la
-classe n'est plus chargée (toute conversion s'arrêtait sur un NameError).
+(Rails 8, Ruby 3.3).
+
+0.8.5 : la liste des chaînes de conversion par défaut (`Execution::DEFAULT_CONVERTER_CONFIG`) ne
+contient plus la chaîne Markdown -> CommonMark, dont la classe n'est plus chargée (toute conversion
+s'arrêtait sur un NameError).
+
+0.8.6 (corrections constatées sur les données de Replay, avec le pandoc 3.1.11 de Debian 13) :
+
+- lignes commençant par `[nom]` en début de texte ou de paragraphe (« [URGENT] ... », paragraphe
+  commençant par un lien) : pandoc 3.1.4 et suivants les prenaient pour des définitions de lien
+  Textile et les supprimaient ;
+- références numériques Windows-1252 (`&#128;` pour €, `&#156;` pour œ...) : converties en
+  caractères Unicode au lieu de caractères de contrôle invisibles ;
+- adresses dont le nom d'hôte n'a pas de point (`http://lutecia/...`, `http://localhost/...`) :
+  écrites `<adresse>` pour rester des liens en CommonMark ;
+- liens automatiques `<adresse>` : sans échappement par `\` (adresse fausse sinon) ;
+- suites isolées de soulignés (lignes de séparation des courriels) : gardées telles quelles.
+
+0.8.4 (adaptation à Redmine 7) :
 
 - `Gemfile` : seule la gem `htmlentities` (rubygems.org), qu'utilise le convertisseur
   `TextileToMarkdown` et que Redmine 7 ne fournit plus. `webrick` (déjà déclaré par Redmine : Bundler

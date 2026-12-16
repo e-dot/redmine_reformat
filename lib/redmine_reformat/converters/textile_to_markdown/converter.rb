@@ -59,6 +59,7 @@ module RedmineReformat
           }
 
           clean_white_space textile
+          map_cp1252_char_refs textile # CLAUDE CORRECTION 20261216-15
           initialize_reformatter textile, format_opts, @reference
 
           # Do not interfere with protected blocks
@@ -105,6 +106,9 @@ module RedmineReformat
 
           process_textile_prefix_blocks textile
 
+          # CLAUDE CORRECTION 20261216-16 : lignes de soulignés
+          protect_underscore_runs textile
+
           # make placeholderes from real qtags
           hard_break textile
           inline_textile_span_to_phs textile
@@ -144,6 +148,9 @@ module RedmineReformat
           protect_eq_sequences textile
 
           smooth_offtags textile
+
+          # CLAUDE CORRECTION 20261216-17 : lignes commençant par [ (définitions de lien pour pandoc >= 3.1.4)
+          protect_line_start_brackets textile
           textile
         end
 
@@ -163,6 +170,9 @@ module RedmineReformat
           smooth_macros markdown
           normalize_and_rip_fenced_code_blocks markdown
           md_replace_underline markdown
+          # CLAUDE CORRECTION 20261216-18 et -19 : liens automatiques
+          md_link_dotless_urls markdown
+          md_unescape_autolinks markdown
           # This should be the very last thing to break text length in table
           remove_init_breakers markdown
           md_reformat_tables markdown
