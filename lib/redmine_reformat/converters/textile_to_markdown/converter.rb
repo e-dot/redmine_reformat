@@ -163,6 +163,7 @@ module RedmineReformat
           restore_qtag_chars_to_md markdown
           md_footnotes markdown
           md_remove_auxiliary_code_block_lang markdown
+          md_remove_leaked_pandoc_tags markdown # CLAUDE CORRECTION 20261216-34
           md_separate_lists markdown
           # Restore/unescaping sequences that are protected differently in code blocks
           md_polish_before_code_restore markdown

@@ -863,11 +863,11 @@ module RedmineReformat
             (?:www\.)                # www.*
           )
           (
-            ([^<]\S*?)               # url
+            ([^<](?:(?!&quot;)\S)*?) # url (CLAUDE CORRECTION 20261216-33 : s'arrête au guillemet &quot;)
             (\/)?                    # slash
           )
           ((?:&gt;)?|[^[:alnum:]_\=\/;\(\)]*?) # post
-          (?=<|\s|$)
+          (?=<|\s|$|&quot;)
         }x
 
         # Protect in-link sequences that causes issues to pandoc
@@ -991,6 +991,14 @@ module RedmineReformat
 
         def md_remove_auxiliary_code_block_lang(text)
           text.gsub!(' ' + TAG_FENCED_CODE_BLOCK, '')
+        end
+
+        # CLAUDE CORRECTION 20261216-34 : balises de travail restées dans le Markdown quand pandoc n'a pas
+        # reconnu la construction (balise <code> mal fermée, mise en forme _..._ ou -...- autour de
+        # blocs de code) : classe de <pre> retirée, saut de ligne protégé remplacé ou supprimé
+        def md_remove_leaked_pandoc_tags(text)
+          text.gsub!(" class=\"#{TAG_FENCED_CODE_BLOCK}\"", '')
+          text.gsub!(/(^|[^\n])#{Regexp.escape(TAG_LINE_BREAK_IN_QTAG.strip)}/) { $1.empty? ? '' : "#{$1}  \n" }
         end
 
         def restore_context_free_placeholders(text)
@@ -1124,13 +1132,16 @@ module RedmineReformat
         # liens automatiques exigent un nom de domaine avec un point) ; mises entre < > (lien automatique)
         # CLAUDE CORRECTION 20261216-30 : aussi les adresses qui contiennent un échappement \ (« \] », « \_ ») :
         # le lien automatique de CommonMark garde la barre dans l'adresse et dans le texte affiché
-        MD_BARE_URL_RE = %r{(?<![<\[\w/"'=:\\]|\]\()(https?://[^\s<>]+)}
+        # CLAUDE CORRECTION 20261216-33 : et les adresses suivies d'un guillemet (JSON « ["http://..."] ») :
+        # le lien automatique de CommonMark prend le guillemet et la suite dans l'adresse
+        MD_BARE_URL_RE = %r{(?<![<\[\w/'=:\\]|\]\(|=")(https?://[^\s<>"]+)(?=("?))}
         MD_DOTLESS_HOST_RE = %r{\Ahttps?://[A-Za-z0-9-]+(?::\d+)?(?![\w.:@%-])}
         def md_link_dotless_urls(text)
           md_outside_code_spans(text) do |part|
             part.gsub(MD_BARE_URL_RE) do
               url = $1
-              next url unless url.match?(MD_DOTLESS_HOST_RE) || url.match?(/\\[[:punct:]]/)
+              suivi_guillemet = !$2.empty?
+              next url unless suivi_guillemet || url.match?(MD_DOTLESS_HOST_RE) || url.match?(/\\[[:punct:]]/)
               trail = url[/(?:\\?[.,;:!?*_~'"\]])+\z/] || ''
               url = url[0, url.length - trail.length]
               while url.end_with?(')') && url.count('(') < url.count(')')

@@ -1,6 +1,6 @@
 # Redmine Reformat - A Swiss-Army Knife for Converting Redmine Rich Text Data
 
-## Version 0.8.8, adaptée à Redmine 7 (Replay)
+## Version 0.8.9, adaptée à Redmine 7 (Replay)
 
 Version tirée de la 0.8.3 d'orchitech, réduite à la conversion depuis Textile, pour Redmine 7.0
 (Rails 8, Ruby 3.3).
@@ -41,6 +41,13 @@ s'arrêtait sur un NameError).
   restait dans le lien et dans le texte affiché ;
 - plusieurs adresses électroniques séparées par des virgules : lien explicite `[a,b](mailto:a,b)`
   (les `< >` du lien automatique restaient visibles).
+
+0.8.9 :
+
+- adresses entre guillemets (JSON, lignes de commande) : l'adresse s'arrête au guillemet et est
+  écrite `<adresse>` (CommonMark prenait sinon le guillemet et la suite dans le lien) ;
+- balises de travail du convertisseur restées dans le Markdown (balise `<code>` mal fermée, `_` ou
+  `-` autour de blocs de code) : retirées.
 
 0.8.4 (adaptation à Redmine 7) :
 
