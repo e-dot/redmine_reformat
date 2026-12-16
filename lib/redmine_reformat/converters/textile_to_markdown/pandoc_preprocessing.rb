@@ -113,6 +113,15 @@ module RedmineReformat
           text.gsub!(/^\[/) { "#{@ph.ph_for(nil, :none)}[" }
         end
 
+        # CLAUDE CORRECTION 20261216-25 : barres obliques inverses du texte (chemins Windows et UNC) :
+        # l'écrivain gfm de pandoc ne les échappe pas, et CommonMark lit alors \\ comme une seule barre
+        # et \. ou \* comme le caractère seul (\\serveur\partage donnait \serveur\partage, \.ssh
+        # donnait \ssh). Remplacées par un marqueur restitué en \\ (une barre en CommonMark). À appeler
+        # après protect_autolinks et la mise à l'écart du code, qui gardent leurs barres telles quelles.
+        def protect_backslashes(text)
+          text.gsub!('\\') { @ph.ph_for('\\\\', :none) }
+        end
+
         # Rip redmine macros, so they don't get corrupted
         def rip_macros textile
           textile.gsub!(/^!?\{\{(.+?)\}\}/m) do |m|
@@ -374,9 +383,22 @@ module RedmineReformat
         #
         # Update: redmine made its Textile interpreting stricter between 3.4.2 and 3.4.11 and
         # space-indented multi-level lists do not work anymore. This code solves it as a side effect :)
+        #
+        # CLAUDE CORRECTION 20261216-22 : comme RedCloth3 (Redmine), un paragraphe indenté n'est du code
+        # que si le groupe de blocs qu'il prolonge est « simple ». RedCloth ne coupe pas les blocs avant
+        # une ligne qui commence par une espace (BLOCKS_GROUP_RE), et ne met en <pre><code> les
+        # paragraphes indentés que si le premier paragraphe du groupe ne commence ni par #, *, >, ni
+        # par une espace (texte entièrement décalé d'une espace, comme les réponses du support
+        # « Bonjour , ») ; sinon ce sont des paragraphes ordinaires, désindentés ici.
         def process_indented_blocks(text)
-          text.gsub!(/(\A\n?|\n\n)^((?: (?!<redpre))+)(.+?)(?=\n?\Z|\n\n)/m) do |block|
+          tete_simple = false # texte commençant par un paragraphe indenté : groupe non simple
+          text.gsub!(/(\A\n?|\n\n)^((?: (?!<redpre))+)?(.+?)(?=\n?\Z|\n\n)/m) do |block|
             prefix = $1
+            if $2.nil?
+              # paragraphe non indenté : premier paragraphe d'un nouveau groupe RedCloth
+              tete_simple = $3 !~ /\A[\s#*>]|\A</
+              next block
+            end
             strip_spaces = $2.length
             postfix = $4
             list = false
@@ -387,10 +409,12 @@ module RedmineReformat
             end.join("\n")
             if list || code_block.match?(/<redpre\b/)
               "#{prefix}\n#{code_block}#{postfix}"
-            elsif prefix == "\n\n"
+            elsif prefix == "\n\n" && tete_simple
               # indented code must not be at the beginning of file
               @pre_list << "<pre class=\"#{TAG_FENCED_CODE_BLOCK}\">\n#{code_block}\n"
               "#{prefix}\n<redpre pre #{@pre_list.length - 1}></pre>#{postfix}"
+            elsif prefix == "\n\n"
+              "#{prefix}#{code_block}#{postfix}"
             else
               block
             end
@@ -526,6 +550,14 @@ module RedmineReformat
             parenth_after, parenth_indent = $5, $6
             parenth_after = "#{parenth_indent}\\(" if parenth_after
             parenth_after ||= ""
+            # CLAUDE CORRECTION 20261216-23 : [[adresse]] (adresse entre doubles crochets, fréquent dans
+            # les fiches) : Textile en fait un lien entouré de [[ ]], CommonMark seulement sous la forme
+            # <adresse>. Mis à l'abri de pandoc et restitué tel quel par smooth_macros.
+            url = target[%r{\A\s*((?:https?|ftps?)://[^\s<>]+?)\s*\z}, 1] if display.nil? && wiki_link.start_with?('[[')
+            if url
+              next @ph.ph_for("[[<#{url}>]]", :none, MACRO_MATCH_CONTEXT, :inherit) +
+                   parenth_after.each_char.map {|c| @ph.ph_for(c, :none, :after_table_reformat)}.join
+            end
             if @format_opts[:wiki_links_atomic]
               # needs to be restored after table processing because of pipe character
               "#{wiki_link}#{parenth_after}".gsub(/[#{PANDOC_WORD_BOUNDARIES}]/) do |m|
@@ -543,6 +575,10 @@ module RedmineReformat
               res << display
               res << parenth_after.each_char.map {|c| @ph.ph_for(c, :none, :after_table_reformat)}.join
             else
+              # CLAUDE CORRECTION 20261216-24 : caractères de mise en forme collés au | qui sépare la page
+              # du libellé (« Page_|libellé ») protégés aussi : protect_qtag_chars les laisse (règle
+              # des tableaux), et « _ » finissait en italique avec un autre « _ » plus loin
+              link_body.gsub!(/[#{PUNCT_Q}](?=\|)|(?<=\|)[#{PUNCT_Q}]/) {|m| @ph.ph_for(m, :both, :qtag)}
               protect_qtag_chars link_body
               in_table and link_body.gsub!('|') do
                 '\\|'.each_char.map {|c| @ph.ph_for(c, :none, :after_table_reformat)}.join
@@ -573,12 +609,39 @@ module RedmineReformat
         # * 3 And this produces an unordered sublist of 2 (level 3)
         # ```
         # pandoc does not interpret lines 2 and 3 as list items and it's probably OK :)
+        #
+        # CLAUDE CORRECTION 20261216-26 : niveaux calculés comme le fait RedCloth3, pandoc refusant sinon
+        # toute la liste (rendue en paragraphes avec des « * » ou « # » visibles) : un niveau sauté
+        # (« *** » juste après « * ») donne un seul niveau de plus ; un changement de type à la même
+        # longueur ouvre une liste imbriquée, ou une nouvelle liste séparée au premier niveau (« * » juste
+        # après « # »). Niveaux remis à zéro à chaque bloc.
         def normalize_lists_to_phs(text)
-          text.gsub!(/^(([*#])+)(?= )/) do |m|
+          niveaux = [] # [longueur du marqueur, type]
+          type_racine = nil # type de la liste de premier niveau en cours dans le bloc
+          text.gsub!(/(\n\n)|^(([*#])+)(?= )/) do |m|
+            if $1
+              niveaux.clear
+              type_racine = nil
+              next m
+            end
+            longueur, type = $2.length, $3
+            niveaux.pop while niveaux.any? && niveaux.last[0] > longueur
+            if niveaux.empty? || niveaux.last[0] < longueur
+              niveaux << [longueur, type]
+            elsif niveaux.last[1] != type
+              if niveaux.size == 1
+                niveaux[0] = [longueur, type] # nouvelle liste de premier niveau, séparée ci-dessous
+              else
+                niveaux << [longueur, type]
+              end
+            end
+            # nouvelle liste de premier niveau d'un autre type : séparée par une ligne vide
+            separation = niveaux.size == 1 && type_racine && type_racine != type ? "\n" : ''
+            type_racine = type if niveaux.size == 1
             # last character determines list type
-            listprefix = $2 * $1.length
+            listprefix = type * niveaux.size
             # make placeholders first to ease qtag character escaping
-            @ph.ph_for_each(listprefix, :none, :qtag, TEXTILE_LIST_MATCH_CONTEXT)
+            separation + @ph.ph_for_each(listprefix, :none, :qtag, TEXTILE_LIST_MATCH_CONTEXT)
           end
         end
         # TODO: table processings should be merged to one method...
@@ -673,6 +736,9 @@ module RedmineReformat
               next "#{@ph.ph_for(nil, :none)}#{blk}" if ['bc'].include? tagpre
               # drop attributes - probably should be done on more blocks
               next "#{tag}.#{cite}#{space}#{content}" if ['h'].include? tagpre
+              # CLAUDE CORRECTION 20261216-27 : retrait « p(. » (padding) inconnu de pandoc, qui laissait
+              # « p(. » dans le texte : attribut retiré (pas d'équivalent en Markdown)
+              next "#{tag}.#{cite}#{space}#{content}" if tagpre == 'p' && atts =~ /\A[()]+\z/
 
               next blk unless tagpre == 'fn'
               # deal with footnotes
@@ -726,6 +792,9 @@ module RedmineReformat
               content.gsub!(/<br \/>/, TAG_LINE_BREAK_IN_QTAG)
               newqts = newqte = nil
               if ht.nil?
+                # CLAUDE CORRECTION 20261216-28 : espace entre les attributs et le texte (« *{color:red} texte* »)
+                # retirée : pandoc laissait sinon « {color:red} » dans le texte
+                content.sub!(/\A(#{C})[[:blank:]]+(?=\S)/) { $1 } if content =~ /\A(?:\{|\(|\[)/
                 # supress qtag atts where Redmine does not use them
                 atts = content.match(/^(#{C})(.+)$/) {$1 unless $1.empty?}
                 noatts = @ph.ph_for(nil, :both) unless atts
@@ -1037,7 +1106,9 @@ module RedmineReformat
         # Applique le bloc aux parties du Markdown situées hors des blocs de code en ligne (`...`)
         MD_CODE_SPAN_RE = /(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)/m
         def md_outside_code_spans(text)
-          result = String.new
+          # CLAUDE CORRECTION 20261216-21 : même codage que le texte (String.new seul donne de
+          # l'ASCII-8BIT, que commonmarker refuse : texte entièrement ASCII en erreur au rendu)
+          result = String.new(encoding: text.encoding)
           pos = 0
           text.scan(MD_CODE_SPAN_RE) do
             m = Regexp.last_match

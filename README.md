@@ -1,6 +1,6 @@
 # Redmine Reformat - A Swiss-Army Knife for Converting Redmine Rich Text Data
 
-## Version 0.8.6, adaptée à Redmine 7 (Replay)
+## Version 0.8.7, adaptée à Redmine 7 (Replay)
 
 Version tirée de la 0.8.3 d'orchitech, réduite à la conversion depuis Textile, pour Redmine 7.0
 (Rails 8, Ruby 3.3).
@@ -20,6 +20,20 @@ s'arrêtait sur un NameError).
   écrites `<adresse>` pour rester des liens en CommonMark ;
 - liens automatiques `<adresse>` : sans échappement par `\` (adresse fausse sinon) ;
 - suites isolées de soulignés (lignes de séparation des courriels) : gardées telles quelles.
+
+0.8.7 (suite des vérifications sur les données de Replay) :
+
+- texte entièrement ASCII : Markdown produit en UTF-8 (la 0.8.6 le produisait en ASCII-8BIT, que
+  commonmarker refuse au rendu) ;
+- `[[adresse]]` (adresse entre doubles crochets) : écrit `[[<adresse>]]`, pour rester un lien ;
+- barres obliques inverses du texte (chemins Windows et UNC) : écrites `\\`, pandoc ne les
+  échappant pas (`\\serveur\partage` perdait une barre, `\.ssh` perdait le point) ;
+- paragraphes indentés : du code seulement si le groupe de blocs qu'ils prolongent est simple, comme
+  dans RedCloth3 (textes entièrement décalés d'une espace : paragraphes ordinaires) ;
+- listes : niveau sauté (`***` après `*`) ramené à un niveau de plus, changement de type au premier
+  niveau (`*` après `#`) traité comme une nouvelle liste (pandoc refusait sinon toute la liste) ;
+- `Page_|libellé` dans un lien wiki : le `_` collé au `|` n'est plus pris pour de l'italique ;
+- `p(.` (retrait) : attribut retiré ; `*{color:red} texte*` : espace après l'attribut retirée.
 
 0.8.4 (adaptation à Redmine 7) :
 

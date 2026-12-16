@@ -118,6 +118,7 @@ module RedmineReformat
           # has to be done after unindenting and protecting qtag chars in all semantic contexts
           protect_autolinks textile
           protect_qtag_chars textile
+          protect_backslashes textile # CLAUDE CORRECTION 20261216-25
 
           # finished with qtag characters
           restore_real_qtags textile
