@@ -1,6 +1,6 @@
 # Redmine Reformat - A Swiss-Army Knife for Converting Redmine Rich Text Data
 
-## Version 0.8.7, adaptée à Redmine 7 (Replay)
+## Version 0.8.8, adaptée à Redmine 7 (Replay)
 
 Version tirée de la 0.8.3 d'orchitech, réduite à la conversion depuis Textile, pour Redmine 7.0
 (Rails 8, Ruby 3.3).
@@ -34,6 +34,13 @@ s'arrêtait sur un NameError).
   niveau (`*` après `#`) traité comme une nouvelle liste (pandoc refusait sinon toute la liste) ;
 - `Page_|libellé` dans un lien wiki : le `_` collé au `|` n'est plus pris pour de l'italique ;
 - `p(.` (retrait) : attribut retiré ; `*{color:red} texte*` : espace après l'attribut retirée.
+
+0.8.8 :
+
+- adresses contenant un échappement (`.../[NUMERO\]`) : écrites `<adresse>` sans la barre, qui
+  restait dans le lien et dans le texte affiché ;
+- plusieurs adresses électroniques séparées par des virgules : lien explicite `[a,b](mailto:a,b)`
+  (les `< >` du lien automatique restaient visibles).
 
 0.8.4 (adaptation à Redmine 7) :
 

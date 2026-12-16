@@ -1122,11 +1122,15 @@ module RedmineReformat
         # CLAUDE CORRECTION 20261216-18 : adresses dont le nom d'hôte n'a pas de point
         # (http://lutecia/..., http://localhost/...) : Textile en faisait des liens, pas CommonMark (ses
         # liens automatiques exigent un nom de domaine avec un point) ; mises entre < > (lien automatique)
-        MD_DOTLESS_URL_RE = %r{(?<![<\[\w/"'=:\\]|\]\()(https?://[A-Za-z0-9-]+(?::\d+)?(?![\w.:@%-])(?:[/?#][^\s<>]*)?)}
+        # CLAUDE CORRECTION 20261216-30 : aussi les adresses qui contiennent un échappement \ (« \] », « \_ ») :
+        # le lien automatique de CommonMark garde la barre dans l'adresse et dans le texte affiché
+        MD_BARE_URL_RE = %r{(?<![<\[\w/"'=:\\]|\]\()(https?://[^\s<>]+)}
+        MD_DOTLESS_HOST_RE = %r{\Ahttps?://[A-Za-z0-9-]+(?::\d+)?(?![\w.:@%-])}
         def md_link_dotless_urls(text)
           md_outside_code_spans(text) do |part|
-            part.gsub(MD_DOTLESS_URL_RE) do
+            part.gsub(MD_BARE_URL_RE) do
               url = $1
+              next url unless url.match?(MD_DOTLESS_HOST_RE) || url.match?(/\\[[:punct:]]/)
               trail = url[/(?:\\?[.,;:!?*_~'"\]])+\z/] || ''
               url = url[0, url.length - trail.length]
               while url.end_with?(')') && url.count('(') < url.count(')')
@@ -1143,7 +1147,16 @@ module RedmineReformat
         MD_AUTOLINK_RE = /<((?:[A-Za-z][A-Za-z0-9.+-]{1,31}:|[^<>\s@]+@)[^<>\s]*)>/
         def md_unescape_autolinks(text)
           md_outside_code_spans(text) do |part|
-            part.gsub(MD_AUTOLINK_RE) { "<#{$1.gsub(/\\([[:punct:]])/, '\1')}>" }
+            part.gsub(MD_AUTOLINK_RE) do
+              adresse = $1.gsub(/\\([[:punct:]])/, '\1')
+              # CLAUDE CORRECTION 20261216-31 : plusieurs adresses électroniques séparées par des virgules :
+              # pas un lien automatique valide (les < > restaient visibles), écrit en lien explicite
+              if adresse.include?(',') && adresse !~ /\A[A-Za-z][A-Za-z0-9.+-]{1,31}:/
+                "[#{adresse}](mailto:#{adresse})"
+              else
+                "<#{adresse}>"
+              end
+            end
           end
         end
 
