@@ -789,6 +789,15 @@ module RedmineReformat
               # eat the qtag including contents if nothing left
               next "#{sta}#{oqs}#{oqa}" unless content =~ /\S/
 
+              # CLAUDE CORRECTION 20261216-35 : « %{color:red} ... % » sur plusieurs lignes : pandoc en faisait
+              # une balise <span> jamais fermée (texte suivant en HTML brut, échappements « \[ » visibles).
+              # Mise en forme abandonnée (pas de couleur en Markdown), texte gardé.
+              if qtag_rc == '%' && content.include?('<br />')
+                content.sub!(/\A#{C}/, '')
+                content.sub!(/\A((?:<br \/>)+)/) {|brl| oqs << brl; ''}
+                next "#{sta}#{oqs}#{content}#{oqa}"
+              end
+
               content.gsub!(/<br \/>/, TAG_LINE_BREAK_IN_QTAG)
               newqts = newqte = nil
               if ht.nil?
